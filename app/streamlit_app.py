@@ -18,6 +18,7 @@ AQUA = "#1baf7a"
 
 # Los porteros no se muestran: su nota es sobre todo ruido (ver src/analytics/performance.py).
 POSITIONS = {"F": "Delanteros", "M": "Centrocampistas", "FB": "Laterales", "CB": "Centrales"}
+MAX_PROSPECT_AGE = 21
 
 
 def season_label(season: str) -> str:
@@ -85,17 +86,20 @@ def load_performance_seasons() -> list[str]:
 
 
 @st.cache_data(ttl=600)
-def load_player_performance(season: str, position: str) -> pd.DataFrame:
+def load_player_performance(season: str, positions: list[str]) -> pd.DataFrame:
     query = """
-        SELECT p.canonical_name AS player, t.canonical_name AS team, pp.minutes,
-               pp.rating::float AS rating, pp.attack_share::float AS attack_share
+        SELECT p.canonical_name AS player, t.canonical_name AS team, pp.position, pp.minutes,
+               pp.rating::float AS rating, pp.attack_share::float AS attack_share,
+               EXTRACT(YEAR FROM AGE(LEAST(CURRENT_DATE, make_date(pp.season::int, 12, 31)),
+                                     p.birth_date))::int AS age
         FROM marts.player_performance pp
         JOIN core.players p ON p.id = pp.player_id
         JOIN core.teams t ON t.id = pp.team_id
-        WHERE pp.competition = 'La_liga' AND pp.season = :season AND pp.position = :position
+        WHERE pp.competition = 'La_liga' AND pp.season = :season
+            AND pp.position = ANY(:positions)
         ORDER BY pp.rating DESC
     """
-    return pd.read_sql(text(query), get_engine(), params={"season": season, "position": position})
+    return pd.read_sql(text(query), get_engine(), params={"season": season, "positions": positions})
 
 
 @st.cache_data(ttl=600)
@@ -292,11 +296,11 @@ else:
         perf_position = st.selectbox(
             "Posición", list(POSITIONS), format_func=POSITIONS.get, key="performance_position"
         )
-    performance_df = load_player_performance(perf_season, perf_position)
+    performance_df = load_player_performance(perf_season, [perf_position])
     if perf_position not in ("F", "M"):
         performance_df = performance_df.drop(columns="attack_share")
     st.dataframe(
-        performance_df,
+        performance_df[[c for c in ("player", "age", "team", "minutes", "rating", "attack_share") if c in performance_df]],
         use_container_width=True,
         hide_index=True,
         column_config={
@@ -305,6 +309,37 @@ else:
             "minutes": st.column_config.NumberColumn("Minutos"),
             "rating": st.column_config.ProgressColumn("Nota", min_value=0, max_value=100, format="%.0f"),
             "attack_share": st.column_config.NumberColumn("Parte del ataque", format="%.0f %%"),
+            "age": st.column_config.NumberColumn("Edad"),
+        },
+    )
+
+st.header("Futuras promesas")
+st.caption(
+    f"Jugadores de {MAX_PROSPECT_AGE} años o menos con una nota de rendimiento de 50 o más en su puesto (mínimo "
+    "450 minutos). La edad es la de hoy en la temporada actual y la del 31 de diciembre en las "
+    "anteriores. La nota los compara con todos los de su posición, no solo con los jóvenes."
+)
+if not performance_seasons:
+    show_no_data()
+else:
+    prospects_season = st.selectbox(
+        "Temporada", performance_seasons, format_func=season_label, key="prospects_season"
+    )
+    prospects = load_player_performance(prospects_season, list(POSITIONS))
+    prospects = prospects[(prospects["age"] <= MAX_PROSPECT_AGE) & (prospects["rating"] >= 50)]
+    st.dataframe(
+        prospects.assign(position=prospects["position"].map(POSITIONS))[
+            ["player", "age", "position", "team", "minutes", "rating"]
+        ],
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "player": st.column_config.TextColumn("Jugador"),
+            "age": st.column_config.NumberColumn("Edad"),
+            "position": st.column_config.TextColumn("Posición"),
+            "team": st.column_config.TextColumn("Equipo"),
+            "minutes": st.column_config.NumberColumn("Minutos"),
+            "rating": st.column_config.ProgressColumn("Nota", min_value=0, max_value=100, format="%.0f"),
         },
     )
 

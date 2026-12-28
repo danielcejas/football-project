@@ -72,11 +72,17 @@ están documentados en ese módulo.
 En delanteros y centrocampistas, el dashboard muestra también qué parte del ataque de su equipo
 (xG sin penaltis + xA) genera cada uno en los minutos que juega.
 
+## Edad de los jugadores
+
+PitchAPI no da la edad. `src/etl/player_birth_dates.csv` tiene la fecha de nacimiento de cada
+jugador y su fuente, casi siempre Wikidata (CC0). `src/etl/load_birth_dates.py` la carga y busca
+a los fichajes nuevos; si a alguno no lo identifica con seguridad, lo lista para añadirlo a mano.
+
 ## Valoración Moneyball (retirada del dashboard)
 
 Necesita valores de mercado, y las condiciones de Transfermarkt prohíben el scraping y usar
 su contenido para modelos de machine learning. El código se conserva por si aparece otra
-fuente. Lo mismo ocurre con "Futuras promesas", que depende de esta valoración.
+fuente. "Futuras promesas" ya no depende de ella: ahora usa la nota de rendimiento.
 
 `src/analytics/valuation.py` + `src/analytics/compute_valuation.py` calculan, por
 temporada, un valor de mercado "predicho por rendimiento" para cada jugador y lo comparan
