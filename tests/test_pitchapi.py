@@ -1,6 +1,6 @@
 import pytest
 
-from src.etl.clean_pitchapi import parse_match, starter_position
+from src.etl.clean_pitchapi import parse_match, parse_team_match, starter_position
 
 MATCH = {
     "id": "m_1",
@@ -40,6 +40,17 @@ def test_omitted_attacking_stats_are_zero_but_omitted_saves_are_unknown():
 
 def test_players_without_minutes_are_skipped():
     assert _parse(_player("p_1", "t_1", minutes_played=0), _player("p_2", "t_2")) == []
+
+
+def test_parse_team_match():
+    side = {
+        "team": {"id": "t_2"},
+        "defending": {"ppda": 9.5},
+        "territory": {"possession_pct": 40.0, "field_tilt": None, "box_entries": 12},
+        "tempo": {"direct_speed": 1.8},
+    }
+    row = parse_team_match(MATCH, {"teams": [side]}, "La_liga", "2026")[0]
+    assert (row["team"], row["home_team"], row["ppda"], row["field_tilt"]) == ("Alaves", "Athletic Club", 9.5, None)
 
 
 @pytest.mark.parametrize(

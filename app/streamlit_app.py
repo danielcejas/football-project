@@ -15,12 +15,8 @@ from src.db.connection import get_engine
 
 BLUE = "#2a78d6"
 AQUA = "#1baf7a"
-RED = "#e34948"
-NEUTRAL_GRAY = "#c3c2b7"
 
-# marts.player_valuation/player_similarity/team_similarity ya guardan varias temporadas;
-# el dashboard muestra solo la vigente hasta que se construya un selector de temporada.
-CURRENT_SEASON = "2025"
+POSITIONS = {"F": "Delanteros", "M": "Centrocampistas", "D": "Defensas", "GK": "Porteros"}
 
 
 def season_label(season: str) -> str:
@@ -82,21 +78,29 @@ def load_player_rankings(season: str, limit: int = 20) -> pd.DataFrame:
 
 
 @st.cache_data(ttl=600)
-def load_player_valuation() -> pd.DataFrame:
+def load_performance_seasons() -> list[str]:
+    query = "SELECT DISTINCT season FROM marts.player_performance WHERE competition = 'La_liga' ORDER BY season DESC"
+    return pd.read_sql(query, get_engine())["season"].tolist()
+
+
+@st.cache_data(ttl=600)
+def load_player_performance(season: str, position: str) -> pd.DataFrame:
     query = """
-        SELECT p.canonical_name AS player, p.position, pv.market_value_eur,
-               pv.predicted_value_eur, pv.value_gap_eur, pv.value_gap_pct
-        FROM marts.player_valuation pv
-        JOIN core.players p ON p.id = pv.player_id
-        WHERE pv.season = :season
+        SELECT p.canonical_name AS player, t.canonical_name AS team, pp.minutes,
+               pp.rating::float AS rating
+        FROM marts.player_performance pp
+        JOIN core.players p ON p.id = pp.player_id
+        JOIN core.teams t ON t.id = pp.team_id
+        WHERE pp.competition = 'La_liga' AND pp.season = :season AND pp.position = :position
+        ORDER BY pp.rating DESC
     """
-    return pd.read_sql(text(query), get_engine(), params={"season": CURRENT_SEASON})
+    return pd.read_sql(text(query), get_engine(), params={"season": season, "position": position})
 
 
 @st.cache_data(ttl=600)
 def load_similarity_options() -> pd.DataFrame:
-    """Una fila por jugador-temporada disponible en marts.player_similarity (las 3
-    temporadas), para elegir la referencia del buscador de parecidos."""
+    """Una fila por jugador-temporada disponible en marts.player_similarity (todas
+    las temporadas), para elegir la referencia del buscador de parecidos."""
     query = """
         SELECT DISTINCT p.id, p.canonical_name AS player, ps.season
         FROM marts.player_similarity ps
@@ -104,7 +108,7 @@ def load_similarity_options() -> pd.DataFrame:
         ORDER BY player, ps.season DESC
     """
     df = pd.read_sql(query, get_engine())
-    df["label"] = df["player"] + " (" + df["season"] + ")"
+    df["label"] = df["player"] + " (" + df["season"].map(season_label) + ")"
     return df
 
 
@@ -171,23 +175,9 @@ def load_player_week_best(limit: int = 10) -> pd.DataFrame:
 
 
 @st.cache_data(ttl=600)
-def load_young_talents(limit: int = 15) -> pd.DataFrame:
-    query = f"""
-        SELECT p.canonical_name AS player, yt.age, yt.market_value_eur,
-               yt.predicted_value_eur, yt.value_gap_pct
-        FROM marts.young_talents yt
-        JOIN core.players p ON p.id = yt.player_id
-        WHERE yt.season = :season
-        ORDER BY yt.value_gap_pct DESC
-        LIMIT {limit}
-    """
-    return pd.read_sql(text(query), get_engine(), params={"season": CURRENT_SEASON})
-
-
-@st.cache_data(ttl=600)
 def load_team_style_options() -> pd.DataFrame:
-    """Una fila por equipo-temporada disponible en marts.team_similarity (las 3
-    temporadas), para elegir la referencia del buscador de estilos parecidos."""
+    """Una fila por equipo-temporada disponible en marts.team_similarity (todas
+    las temporadas), para elegir la referencia del buscador de estilos parecidos."""
     query = """
         SELECT DISTINCT t.id, t.canonical_name AS team, ts.season
         FROM marts.team_similarity ts
@@ -195,7 +185,7 @@ def load_team_style_options() -> pd.DataFrame:
         ORDER BY team, ts.season DESC
     """
     df = pd.read_sql(query, get_engine())
-    df["label"] = df["team"] + " (" + df["season"] + ")"
+    df["label"] = df["team"] + " (" + df["season"].map(season_label) + ")"
     return df
 
 
@@ -231,41 +221,6 @@ def ranking_chart(
         )
         .properties(height=height)
     )
-
-
-def valuation_chart(df: pd.DataFrame) -> alt.Chart:
-    axis_min = min(df["market_value_eur"].min(), df["predicted_value_eur"].min()) * 0.8
-    axis_max = max(df["market_value_eur"].max(), df["predicted_value_eur"].max()) * 1.2
-    log_scale = alt.Scale(type="log", domain=[axis_min, axis_max])
-
-    reference_line = (
-        alt.Chart(pd.DataFrame({"x": [axis_min, axis_max]}))
-        .mark_line(strokeDash=[4, 4], color=NEUTRAL_GRAY)
-        .encode(x=alt.X("x:Q", scale=log_scale), y=alt.Y("x:Q", scale=log_scale))
-    )
-
-    points = (
-        alt.Chart(df)
-        .mark_circle(size=70, opacity=0.8)
-        .encode(
-            x=alt.X("market_value_eur:Q", title="Valor de mercado (€)", scale=log_scale),
-            y=alt.Y("predicted_value_eur:Q", title="Valor predicho por rendimiento (€)", scale=log_scale),
-            color=alt.Color(
-                "value_gap_pct:Q",
-                title="Gap (%)",
-                # dominio simétrico fijo y recortado: un par de casos extremos (jugadores
-                # con valor de mercado casi cero) no deben estirar la escala para todos
-                scale=alt.Scale(domain=[-100, 0, 100], range=[RED, NEUTRAL_GRAY, BLUE], clamp=True),
-            ),
-            tooltip=[
-                alt.Tooltip("player:N", title="Jugador"),
-                alt.Tooltip("market_value_eur:Q", title="Valor mercado", format=",.0f"),
-                alt.Tooltip("predicted_value_eur:Q", title="Valor predicho", format=",.0f"),
-                alt.Tooltip("value_gap_pct:Q", title="Gap %", format=".0f"),
-            ],
-        )
-    )
-    return (reference_line + points).properties(height=450)
 
 
 st.title("⚽ Football Analytics — La Liga")
@@ -312,59 +267,47 @@ else:
             hide_index=True,
         )
 
-st.header("Valoración Moneyball (delanteros y centrocampistas)")
+st.header("Rendimiento por posición")
 st.caption(
-    "Compara el valor de mercado real con el que 'predice' un modelo que sólo mira goles, "
-    "asistencias, xG, xA, pases clave, edad y posición de esta temporada. Azul = el modelo "
-    "cree que debería valer más de lo que vale (posible ganga); rojo = el mercado paga más "
-    "de lo que el rendimiento de esta temporada sugiere. Limitado a F/M porque Understat no "
-    "da métricas defensivas, y no ve reputación, trayectoria ni potencial: el jugador típico "
-    "sale en azul (rinde en línea o por encima de lo que cuesta), pero superestrellas "
-    "consagradas (ej. Mbappé, Vinícius Júnior, Pedri) salen sistemáticamente en rojo con un "
-    "gap grande en las 3 temporadas — es la prima de reputación/trofeos que paga el mercado "
-    "y que este modelo, al mirar solo producción de la temporada, no puede ver. Es el "
-    "comportamiento esperado, no un error."
+    "Nota de 0 a 100: en qué percentil está cada jugador frente a los de su mismo puesto esa "
+    "temporada (mínimo 450 minutos). En ataque pesan sobre todo el xG, los goles y el xA; en "
+    "defensa, los duelos ganados y los robos; en portería, los goles evitados. Los laterales "
+    "ofensivos salen perjudicados porque se comparan con los centrales, y la nota de los "
+    "porteros es la menos fiable: varía mucho de una temporada a otra."
 )
-valuation_df = load_player_valuation()
-if valuation_df.empty:
+performance_seasons = load_performance_seasons()
+if not performance_seasons:
     show_no_data()
 else:
-    st.altair_chart(valuation_chart(valuation_df), use_container_width=True)
-
-    VALUATION_COLUMN_CONFIG = {
-        "player": st.column_config.TextColumn("Jugador"),
-        "market_value_eur": st.column_config.NumberColumn("Valor mercado (€)", format="compact"),
-        "predicted_value_eur": st.column_config.NumberColumn("Valor predicho (€)", format="compact"),
-        "value_gap_pct": st.column_config.NumberColumn("Gap", format="%.0f%%"),
-    }
-    VALUATION_DISPLAY_COLS = ["player", "market_value_eur", "predicted_value_eur", "value_gap_pct"]
-
-    col1, col2 = st.columns(2)
-    with col1:
-        st.subheader("Posibles gangas")
-        st.dataframe(
-            valuation_df.nlargest(10, "value_gap_eur")[VALUATION_DISPLAY_COLS],
-            use_container_width=True,
-            hide_index=True,
-            column_config=VALUATION_COLUMN_CONFIG,
+    perf_col1, perf_col2 = st.columns(2)
+    with perf_col1:
+        perf_season = st.selectbox(
+            "Temporada", performance_seasons, format_func=season_label, key="performance_season"
         )
-    with col2:
-        st.subheader("Posibles sobrevaloraciones")
-        st.dataframe(
-            valuation_df.nsmallest(10, "value_gap_eur")[VALUATION_DISPLAY_COLS],
-            use_container_width=True,
-            hide_index=True,
-            column_config=VALUATION_COLUMN_CONFIG,
+    with perf_col2:
+        perf_position = st.selectbox(
+            "Posición", list(POSITIONS), format_func=POSITIONS.get, key="performance_position"
         )
+    st.dataframe(
+        load_player_performance(perf_season, perf_position),
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "player": st.column_config.TextColumn("Jugador"),
+            "team": st.column_config.TextColumn("Equipo"),
+            "minutes": st.column_config.NumberColumn("Minutos"),
+            "rating": st.column_config.ProgressColumn("Nota", min_value=0, max_value=100, format="%.0f"),
+        },
+    )
 
 st.header("Jugadores parecidos")
 st.caption(
     "Similitud coseno sobre el perfil de producción por 90' (goles, asistencias, xG, xA, "
     "tiros, pases clave), estandarizado — compara estilo de producción, no volumen total. "
-    "Busca entre las 3 temporadas: un jugador puede salir parecido a sí mismo en otra "
+    "Busca entre todas las temporadas cargadas: un jugador puede salir parecido a sí mismo en otra "
     "temporada (muestra su evolución) o a otro jugador de cualquier año. Limitado a F/M "
-    "por la misma razón que la valoración: sin stats defensivas, un 'parecido' entre "
-    "defensas o porteros no sería real."
+    "porque el perfil solo mira producción ofensiva: un 'parecido' entre defensas o "
+    "porteros no sería real."
 )
 similarity_options = load_similarity_options()
 if similarity_options.empty:
@@ -387,10 +330,10 @@ else:
 
 st.header("Equipos que juegan parecido")
 st.caption(
-    "Similitud coseno sobre el perfil de estilo por partido (xG/xGA a favor y en contra, "
-    "ppda —presión, más bajo es más agresiva— y deep —pases cerca del área rival, proxy "
-    "de verticalidad—), estandarizado y promediado en la temporada. Busca entre las 3 "
-    "temporadas: un equipo puede salir parecido a sí mismo en otro año (identidad de "
+    "Similitud coseno sobre el perfil de estilo por partido (xG a favor y en contra, "
+    "presión —ppda, más bajo es más agresiva—, posesión, dominio territorial, entradas al "
+    "área y velocidad de avance), estandarizado y promediado en la temporada. Busca entre "
+    "todas las temporadas cargadas: un equipo puede salir parecido a sí mismo en otro año (identidad de "
     "juego que se mantiene) o a otro equipo de cualquier temporada."
 )
 team_style_options = load_team_style_options()
@@ -453,21 +396,3 @@ with week_col2:
         hide_index=True,
         column_config={"player": st.column_config.TextColumn("Jugador"), **WEEK_COLUMN_CONFIG},
     )
-
-st.header("Futuras promesas (U21)")
-st.caption(
-    "Jugadores de 21 años o menos cuyo rendimiento (mismo modelo que la valoración Moneyball) "
-    "ya justificaría un valor de mercado más alto del que tienen hoy."
-)
-st.dataframe(
-    load_young_talents(),
-    use_container_width=True,
-    hide_index=True,
-    column_config={
-        "player": st.column_config.TextColumn("Jugador"),
-        "age": st.column_config.NumberColumn("Edad"),
-        "market_value_eur": st.column_config.NumberColumn("Valor mercado (€)", format="compact"),
-        "predicted_value_eur": st.column_config.NumberColumn("Valor predicho (€)", format="compact"),
-        "value_gap_pct": st.column_config.NumberColumn("Gap", format="%.0f%%"),
-    },
-)
