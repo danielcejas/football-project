@@ -158,9 +158,14 @@ def load_club_week_best(limit: int = 10) -> pd.DataFrame:
     # las vistas de marts.* ya vienen ordenadas, pero ese orden no se conserva al pasar
     # por otro JOIN sin repetir el ORDER BY explícitamente en esta consulta
     query = f"""
-        SELECT t.canonical_name AS team, cwb.match_date, cwb.delta
+        SELECT t.canonical_name AS team, ht.canonical_name || ' ' || m.home_score || '-' || m.away_score || ' '
+                   || at.canonical_name AS match,
+               cwb.match_date, cwb.delta
         FROM marts.club_week_best cwb
         JOIN core.teams t ON t.id = cwb.team_id
+        JOIN core.matches m ON m.id = cwb.match_id
+        JOIN core.teams ht ON ht.id = m.home_team_id
+        JOIN core.teams at ON at.id = m.away_team_id
         ORDER BY cwb.delta DESC
         LIMIT {limit}
     """
@@ -170,9 +175,14 @@ def load_club_week_best(limit: int = 10) -> pd.DataFrame:
 @st.cache_data(ttl=600)
 def load_player_week_best(limit: int = 10) -> pd.DataFrame:
     query = f"""
-        SELECT p.canonical_name AS player, pwb.match_date, pwb.delta
+        SELECT p.canonical_name AS player, ht.canonical_name || ' ' || m.home_score || '-' || m.away_score || ' '
+                   || at.canonical_name AS match,
+               pwb.match_date, pwb.delta
         FROM marts.player_week_best pwb
         JOIN core.players p ON p.id = pwb.player_id
+        JOIN core.matches m ON m.id = pwb.match_id
+        JOIN core.teams ht ON ht.id = m.home_team_id
+        JOIN core.teams at ON at.id = m.away_team_id
         ORDER BY pwb.delta DESC
         LIMIT {limit}
     """
@@ -423,11 +433,16 @@ with form_col2:
         )
 
 st.header("Mejores de la semana")
-st.caption("Mayor delta de Elo en un único partido, dentro de los últimos 7 días respecto al partido más reciente registrado.")
+st.caption(
+    "Quién ha ganado más Elo en un solo partido durante los 7 días que acaban en el último partido "
+    "cargado. Los clubes ganan más Elo cuanto más inesperada y amplia es la victoria; los "
+    "jugadores, por el resultado de su equipo y por marcar o asistir más que su xG y xA."
+)
 week_col1, week_col2 = st.columns(2)
 WEEK_COLUMN_CONFIG = {
+    "match": st.column_config.TextColumn("Partido"),
     "match_date": st.column_config.DateColumn("Fecha"),
-    "delta": st.column_config.NumberColumn("Delta Elo", format="%.1f"),
+    "delta": st.column_config.NumberColumn("Elo ganado", format="%+.1f"),
 }
 with week_col1:
     st.subheader("Clubes")
