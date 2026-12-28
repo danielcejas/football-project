@@ -31,11 +31,12 @@ def fetch_finished_matches(session: RateLimitedSession, competition: str, season
     return [m for m in response.json()["data"]["matches"] if m["status"] == "finished"]
 
 
-def fetch_match(session: RateLimitedSession, match_id: str) -> tuple[list[dict], dict]:
-    """Devuelve (estadísticas por jugador, alineaciones) y guarda ambas respuestas en raw."""
+def fetch_match(session: RateLimitedSession, match_id: str, *endpoints: str) -> list:
+    """Pide /matches/{id}/{endpoint} para cada endpoint, guarda las respuestas en raw y las
+    devuelve en el mismo orden."""
     payloads = {
         endpoint: session.get(f"{BASE_URL}/matches/{match_id}/{endpoint}").json()["data"]
-        for endpoint in ("players", "lineups")
+        for endpoint in endpoints
     }
     with get_engine().begin() as conn:
         conn.execute(
@@ -50,4 +51,4 @@ def fetch_match(session: RateLimitedSession, match_id: str) -> tuple[list[dict],
                 for endpoint, payload in payloads.items()
             ],
         )
-    return payloads["players"], payloads["lineups"]
+    return list(payloads.values())

@@ -1,8 +1,8 @@
 # Football Analytics — La Liga
 
-Plataforma de analítica de fútbol: scraping de Understat + Transfermarkt, ETL en capas
+Plataforma de analítica de fútbol: datos de football-data.co.uk y PitchAPI, ETL en capas
 sobre Postgres (`raw` → `staging` → `core` → `marts`), analítica (rankings Elo, similitud
-de jugadores/equipos, valoración estilo Moneyball, forma reciente, jóvenes promesas) y un
+de jugadores/equipos, nota de rendimiento por posición, forma reciente) y un
 dashboard en Streamlit.
 
 ## Stack
@@ -18,11 +18,18 @@ dashboard en Streamlit.
 ## Setup
 
 ```bash
-cp .env.example .env      # ajustar credenciales si hace falta
-docker compose up -d      # levanta Postgres
-pip install -r requirements.txt
-python -m src.db.apply_schema
+cp .env.example .env      # ajustar credenciales y PITCHAPI_KEY
+docker compose up -d      # levanta Postgres y el dashboard en http://localhost:8501
+docker compose run --rm app python -m src.db.apply_schema
 ```
+
+El contenedor `app` lleva Python 3.12, igual que la CI, y monta el código del repo. Todos
+los comandos `python -m ...` y `pytest` de este README se pueden ejecutar dentro
+anteponiendo `docker compose run --rm app`. Tras cambiar `requirements.txt` hay que
+reconstruirlo con `docker compose build app`.
+
+También se puede trabajar sin él (`pip install -r requirements.txt`), pero en Windows
+Smart App Control puede bloquear scikit-learn, que usan las similitudes y la valoración.
 
 ## Resultados y Elo de clubes
 
@@ -34,7 +41,7 @@ python -m src.flows.club_pipeline 2026    # solo 2026/27
 El Elo de cada temporada parte del final de la anterior: si se corrige una temporada
 antigua hay que recalcular también las siguientes.
 
-## Estadísticas y Elo de jugadores
+## Jugadores (estadísticas, Elo, rendimiento y similitud) y estilo de equipo
 
 Necesita una clave gratuita de [PitchAPI](https://pitchapi.dev/get-api-key) en `.env`
 (`PITCHAPI_KEY`) y haber cargado antes los resultados con `club_pipeline`.
@@ -43,7 +50,7 @@ Necesita una clave gratuita de [PitchAPI](https://pitchapi.dev/get-api-key) en `
 python -m src.flows.player_pipeline       # temporada anterior y actual
 ```
 
-La primera carga hace unas 1.100 peticiones; las siguientes solo piden los partidos nuevos.
+La primera carga hace unas 1.700 peticiones; las siguientes solo piden los partidos nuevos.
 Las condiciones de PitchAPI prohíben usar los datos para apuestas.
 
 ## Pipeline antiguo con Understat (una temporada/competición)
@@ -56,7 +63,17 @@ python -m src.flows.daily_pipeline
 
 O paso a paso, ver `src/scraping/`, `src/etl/build_core.py` y `src/analytics/compute_*.py`.
 
-## Valoración Moneyball
+## Rendimiento por posición
+
+`src/analytics/performance.py` da a cada jugador una nota de 0 a 100: su percentil frente a
+los de su puesto esa temporada. Los pesos de cada estadística, el cálculo y las limitaciones
+están documentados en ese módulo.
+
+## Valoración Moneyball (retirada del dashboard)
+
+Necesita valores de mercado, y las condiciones de Transfermarkt prohíben el scraping y usar
+su contenido para modelos de machine learning. El código se conserva por si aparece otra
+fuente. Lo mismo ocurre con "Futuras promesas", que depende de esta valoración.
 
 `src/analytics/valuation.py` + `src/analytics/compute_valuation.py` calculan, por
 temporada, un valor de mercado "predicho por rendimiento" para cada jugador y lo comparan

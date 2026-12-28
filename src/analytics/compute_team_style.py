@@ -18,7 +18,10 @@ def load_features(competition: str) -> pd.DataFrame:
             tms.team_id, m.season,
             AVG(tms.xg) AS xg, AVG(tms.xga) AS xga,
             AVG(tms.ppda) AS ppda, AVG(tms.ppda_allowed) AS ppda_allowed,
-            AVG(tms.deep) AS deep, AVG(tms.deep_allowed) AS deep_allowed
+            AVG(tms.possession) AS possession, AVG(tms.field_tilt) AS field_tilt,
+            AVG(tms.box_entries) AS box_entries,
+            AVG(tms.box_entries_allowed) AS box_entries_allowed,
+            AVG(tms.direct_speed) AS direct_speed
         FROM core.team_match_stats tms
         JOIN core.matches m ON m.id = tms.match_id
         WHERE m.competition = :competition

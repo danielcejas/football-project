@@ -1,6 +1,7 @@
-"""Equipos que juegan parecido: perfil de estilo por partido (xG/xGA a favor, presión
-—ppda, cuanto más bajo más agresiva— y directness —deep, pases cerca del área rival—),
-promediado por temporada, estandarizado, y comparado por similitud coseno.
+"""Equipos que juegan parecido: perfil de estilo por partido, promediado por temporada,
+estandarizado, y comparado por similitud coseno. El perfil combina xG a favor y en contra,
+presión (ppda, cuanto más bajo más agresiva), posesión, dominio territorial (field_tilt,
+parte del juego en el último tercio), entradas al área y velocidad de avance.
 
 A diferencia de la valoración/similitud de jugadores, aquí sí tiene sentido comparar
 cualquier equipo contra cualquier otro (no hay una restricción de posición): el estilo de
@@ -12,7 +13,10 @@ import pandas as pd
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.preprocessing import StandardScaler
 
-STYLE_COLS = ["xg", "xga", "ppda", "ppda_allowed", "deep", "deep_allowed"]
+STYLE_COLS = [
+    "xg", "xga", "ppda", "ppda_allowed", "possession", "field_tilt",
+    "box_entries", "box_entries_allowed", "direct_speed",
+]
 TOP_K = 5
 
 
@@ -24,7 +28,7 @@ def build_team_similarity_pairs(df: pd.DataFrame, top_k: int = TOP_K) -> pd.Data
     temporada), vía la diagonal de la matriz de similitud.
 
     Devuelve (team_id, season, similar_team_id, similar_season, rank, similarity)."""
-    df = df.reset_index(drop=True)
+    df = df.dropna(subset=STYLE_COLS).reset_index(drop=True)
     x = StandardScaler().fit_transform(df[STYLE_COLS])
     similarity_matrix = cosine_similarity(x)
     np.fill_diagonal(similarity_matrix, -1.0)

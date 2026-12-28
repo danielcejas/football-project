@@ -1,4 +1,4 @@
-"""Parsea las respuestas de PitchAPI y las carga en staging.pitchapi_player_matches."""
+"""Parsea las respuestas de PitchAPI y las carga en staging.pitchapi_*."""
 
 from sqlalchemy import text
 
@@ -71,12 +71,45 @@ def _flat_stats(player: dict) -> dict:
     }
 
 
-def parse_match(match: dict, players: list[dict], lineups: dict, competition: str, season: str) -> list[dict]:
-    """Un dict por jugador que participó."""
-    teams = {
+def _teams(match: dict) -> dict[str, str]:
+    return {
         match[side]["id"]: TEAM_NAMES.get(match[side]["name"], match[side]["name"])
         for side in ("home_team", "away_team")
     }
+
+
+def _match_columns(match: dict, competition: str, season: str) -> dict:
+    teams = _teams(match)
+    return {
+        "pitchapi_match_id": match["id"],
+        "competition": competition,
+        "season": season,
+        "match_date": match["date"],
+        "home_team": teams[match["home_team"]["id"]],
+        "away_team": teams[match["away_team"]["id"]],
+    }
+
+
+def parse_team_match(match: dict, advanced: dict, competition: str, season: str) -> list[dict]:
+    """Un dict por equipo."""
+    teams = _teams(match)
+    return [
+        {
+            **_match_columns(match, competition, season),
+            "team": teams[side["team"]["id"]],
+            "ppda": side["defending"]["ppda"],
+            "possession": side["territory"]["possession_pct"],
+            "field_tilt": side["territory"]["field_tilt"],
+            "box_entries": side["territory"]["box_entries"],
+            "direct_speed": side["tempo"]["direct_speed"],
+        }
+        for side in advanced["teams"]
+    ]
+
+
+def parse_match(match: dict, players: list[dict], lineups: dict, competition: str, season: str) -> list[dict]:
+    """Un dict por jugador que participó."""
+    teams = _teams(match)
     positions = lineup_positions(lineups)
     rows = []
     for player in players:
@@ -86,13 +119,8 @@ def parse_match(match: dict, players: list[dict], lineups: dict, competition: st
         player_id = player["player"]["id"]
         rows.append(
             {
-                "pitchapi_match_id": match["id"],
+                **_match_columns(match, competition, season),
                 "pitchapi_player_id": player_id,
-                "competition": competition,
-                "season": season,
-                "match_date": match["date"],
-                "home_team": teams[match["home_team"]["id"]],
-                "away_team": teams[match["away_team"]["id"]],
                 "team": teams[player["team_id"]],
                 "player_name": player["player"]["name"],
                 "position": positions.get(player_id),
@@ -104,20 +132,20 @@ def parse_match(match: dict, players: list[dict], lineups: dict, competition: st
     return rows
 
 
-def load_match(rows: list[dict]) -> None:
+def load_match(table: str, rows: list[dict]) -> None:
     """Sustituye el partido entero, por si una corrección quita a algún jugador."""
     if not rows:
         return
     columns = list(rows[0])
     with get_engine().begin() as conn:
         conn.execute(
-            text("DELETE FROM staging.pitchapi_player_matches WHERE pitchapi_match_id = :id"),
+            text(f"DELETE FROM staging.{table} WHERE pitchapi_match_id = :id"),
             {"id": rows[0]["pitchapi_match_id"]},
         )
         conn.execute(
             text(
                 f"""
-                INSERT INTO staging.pitchapi_player_matches ({", ".join(columns)})
+                INSERT INTO staging.{table} ({", ".join(columns)})
                 VALUES ({", ".join(":" + c for c in columns)})
                 """
             ),
