@@ -271,7 +271,7 @@ def valuation_chart(df: pd.DataFrame) -> alt.Chart:
 st.title("⚽ Football Analytics — La Liga")
 st.caption(
     "Rating Elo propio (no oficial): sube o baja tras cada partido según el resultado, "
-    "el rival y, para jugadores, su rendimiento individual. Datos: football-data.co.uk, Understat y Transfermarkt."
+    "el rival y, para jugadores, su rendimiento individual. Datos: football-data.co.uk y PitchAPI."
 )
 
 available_seasons = load_available_seasons()

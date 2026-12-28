@@ -8,7 +8,8 @@ dashboard en Streamlit.
 ## Stack
 
 - **Fuentes de datos**: football-data.co.uk (resultados, tiros y, desde 2026/27, xG por
-  equipo), Understat (xG/xA/tiros/pases clave por jugador; **caído desde noviembre de
+  equipo), PitchAPI (estadísticas de jugadores por partido, temporada actual y anterior),
+  Understat (xG/xA/tiros/pases clave por jugador; **caído desde noviembre de
   2026**) y Transfermarkt (valor de mercado, edad, posición). FBref se evaluó y se descartó — bloqueado por Cloudflare.
 - **Base de datos**: Postgres (Docker Compose).
 - **Orquestación**: Prefect.
@@ -33,7 +34,19 @@ python -m src.flows.club_pipeline 2026    # solo 2026/27
 El Elo de cada temporada parte del final de la anterior: si se corrige una temporada
 antigua hay que recalcular también las siguientes.
 
-## Pipeline completo con jugadores (una temporada/competición)
+## Estadísticas y Elo de jugadores
+
+Necesita una clave gratuita de [PitchAPI](https://pitchapi.dev/get-api-key) en `.env`
+(`PITCHAPI_KEY`) y haber cargado antes los resultados con `club_pipeline`.
+
+```bash
+python -m src.flows.player_pipeline       # temporada anterior y actual
+```
+
+La primera carga hace unas 1.100 peticiones; las siguientes solo piden los partidos nuevos.
+Las condiciones de PitchAPI prohíben usar los datos para apuestas.
+
+## Pipeline antiguo con Understat (una temporada/competición)
 
 Necesita Understat, así que ahora mismo falla en el primer paso.
 
