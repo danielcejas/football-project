@@ -369,7 +369,10 @@ else:
         columns = ["player", "age", "team", "minutes", "rating", "overall_rating"]
         if perf_position in ("CM", "FB", "CB"):
             columns.insert(4, "profile")
-            st.caption("El perfil es el reparto de pesos en el que mejor sale cada jugador.")
+            st.caption(
+                "El perfil es el reparto de pesos en el que mejor sale cada jugador. \"Completo\": sale "
+                "casi igual de bien en los dos."
+            )
         if perf_position in ("ST", "W", "AM", "CM"):
             columns.append("attack_share")
             st.caption(

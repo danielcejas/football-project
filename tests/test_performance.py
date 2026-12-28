@@ -84,6 +84,11 @@ def test_midfielders_get_the_profile_that_suits_them():
     assert r.loc[[1, 2], "rating"].min() > r.loc[[3, 4], "rating"].max()
 
 
+def test_similar_in_both_profiles_is_labelled_complete():
+    r = _rate(_player(1, "CB", interceptions=40, duels_won=70, duels_lost=30), _player(2, "CB"))
+    assert r["profile"].tolist() == ["Completo", "Completo"]
+
+
 def test_being_dribbled_past_lowers_a_defender():
     r = _ratings(_player(1, "FB", dribbled_past=5), _player(2, "FB", dribbled_past=30))
     assert r[1] > r[2]

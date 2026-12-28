@@ -18,7 +18,8 @@ Cálculo, dentro de cada puesto y temporada:
 Perfiles. En mediocentros, laterales y centrales hay dos repartos de pesos, porque un pivote
 destructivo no tiene que crear como un organizador. BEST_PROFILE_SHARE dice cuánto pesa el
 perfil en que mejor sale: todo en los mediocentros y el 75 % en la defensa, donde el otro
-también cuenta porque un lateral o un central siempre tiene que defender.
+también cuenta porque un lateral o un central siempre tiene que defender. Si los dos perfiles
+quedan a menos de BALANCED_MARGIN puntos, el jugador es "Completo"; solo cambia la etiqueta.
 
 Detalles:
 - Extremos y mediapuntas se miden juntos, cada uno con sus pesos: hay pocos mediapuntas (12
@@ -102,6 +103,8 @@ PROFILES = {
     },
 }
 BEST_PROFILE_SHARE = {"CM": 1.0, "FB": 0.75, "CB": 0.75}
+BALANCED_PROFILE = "Completo"
+BALANCED_MARGIN = 5
 COMPARED_TOGETHER = {"AM": "W"}
 LOWER_IS_BETTER = {"dribbled_past"}
 
@@ -172,7 +175,10 @@ def rate_players(df: pd.DataFrame) -> pd.DataFrame:
 
         share = BEST_PROFILE_SHARE.get(group["position"].iloc[0], 1.0)
         rating = _percentile(share * scores.max(axis=1) + (1 - share) * scores.min(axis=1))
-        rated.append(group.assign(rating=rating, profile=[names[i] for i in scores.idxmax(axis=1)]))
+        profile = scores.idxmax(axis=1).map(dict(enumerate(names))).astype(object)
+        if len(names) > 1:
+            profile[scores.max(axis=1) - scores.min(axis=1) < BALANCED_MARGIN] = BALANCED_PROFILE
+        rated.append(group.assign(rating=rating, profile=profile))
     if not rated:
         return df.assign(rating=np.nan, profile=None, overall_rating=np.nan)
 
