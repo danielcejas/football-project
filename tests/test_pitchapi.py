@@ -39,6 +39,14 @@ def test_omitted_attacking_stats_are_zero_but_omitted_saves_are_unknown():
     assert row["saves"] is None
 
 
+def test_goalkeeper_passes_keep_completed_and_attempted():
+    player = _player("p_1", "t_1", minutes_played=90, keeper_sweeper=2, accurate_passes=20)
+    player["stats"][0]["stats"]["accurate_passes"]["stat"]["total"] = 25
+    row = _parse(player)[0]
+    assert (row["sweeper_actions"], row["passes_completed"], row["passes_attempted"]) == (2, 20, 25)
+    assert row["high_claims"] is None
+
+
 def test_players_without_minutes_are_skipped():
     assert _parse(_player("p_1", "t_1", minutes_played=0), _player("p_2", "t_2")) == []
 

@@ -31,8 +31,6 @@ def load_features(competition: str) -> pd.DataFrame:
                SUM(s.interceptions) AS interceptions, SUM(s.clearances) AS clearances,
                SUM(s.shot_blocks) AS shot_blocks, SUM(s.recoveries) AS recoveries,
                SUM(s.duels_won) AS duels_won, SUM(s.duels_lost) AS duels_lost,
-               SUM(s.saves) AS saves, SUM(s.goals_conceded) AS goals_conceded,
-               SUM(s.goals_prevented)::float AS goals_prevented,
                (100 * SUM(s.npxg + s.xa)
                    / NULLIF(SUM(s.team_attack * s.minutes / 90.0), 0))::float AS attack_share,
                COUNT(s.lineup_slot) AS starts,

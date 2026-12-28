@@ -36,6 +36,9 @@ NULL_IF_MISSING = {
     "saves": "saves",
     "goals_conceded": "goals_conceded",
     "goals_prevented": "goals_prevented",
+    "sweeper_actions": "keeper_sweeper",
+    "high_claims": "keeper_high_claim",
+    "passes_completed": "accurate_passes",
 }
 
 
@@ -69,6 +72,15 @@ def _flat_stats(player: dict) -> dict:
         for group in player["stats"]
         for stat in group["stats"].values()
     }
+
+
+def _attempts(player: dict, key: str) -> int | None:
+    """Intentos de una estadística que la API da como acierto sobre total."""
+    for group in player["stats"]:
+        for stat in group["stats"].values():
+            if stat["key"] == key:
+                return stat["stat"].get("total")
+    return None
 
 
 def _teams(match: dict) -> dict[str, str]:
@@ -133,6 +145,7 @@ def parse_match(match: dict, players: list[dict], lineups: dict, competition: st
                 "minutes": stats["minutes_played"],
                 **{column: stats.get(key) or 0 for column, key in ZERO_IF_MISSING.items()},
                 **{column: stats.get(key) for column, key in NULL_IF_MISSING.items()},
+                "passes_attempted": _attempts(player, "accurate_passes"),
             }
         )
     return rows

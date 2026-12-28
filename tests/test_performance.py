@@ -5,7 +5,7 @@ from src.analytics.performance import COUNT_COLS, defender_group, rate_players
 
 def _player(player_id, position="F", minutes=1800, season="2026", **stats):
     row = {col: 0.0 for col in COUNT_COLS}
-    row.update(duels_won=50, duels_lost=50, saves=0)
+    row.update(duels_won=50, duels_lost=50)
     row.update(stats)
     return {"player_id": player_id, "season": season, "position": position, "minutes": minutes, **row}
 
@@ -37,12 +37,8 @@ def test_same_rate_in_fewer_minutes_counts_less():
     assert r[1] > r[2] > r[3]
 
 
-def test_conceding_less_is_better_for_goalkeepers():
-    r = _ratings(
-        _player(1, "GK", saves=60, goals_conceded=15, goals_prevented=5),
-        _player(2, "GK", saves=60, goals_conceded=30, goals_prevented=-5),
-    )
-    assert r[1] > r[2]
+def test_goalkeepers_are_not_rated():
+    assert list(_ratings(_player(1), _player(2, "GK")).index) == [1]
 
 
 def test_few_minutes_or_unknown_position_are_left_out():

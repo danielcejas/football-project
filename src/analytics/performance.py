@@ -2,8 +2,7 @@
 los de su mismo puesto, en la misma liga y temporada.
 
 Sustituye en el dashboard a la valoración Moneyball, que necesita valores de mercado. No
-dice si un jugador es caro o barato, solo cuánto rinde, pero cubre también a defensas y
-porteros.
+dice si un jugador es caro o barato, solo cuánto rinde, pero cubre también a los defensas.
 
 Cálculo, dentro de cada posición y temporada:
 1. Cada estadística se pasa a valor por 90' y se estandariza (desviaciones típicas respecto
@@ -28,9 +27,13 @@ attack_share, la parte del ataque de su equipo que genera cada jugador, que no d
 nivel del equipo pero favorece a la estrella de uno flojo.
 
 Limitaciones: jugar en un equipo grande facilita los datos ofensivos; las acciones
-defensivas miden actividad, no calidad de colocación. La nota de los porteros se calcula pero
-no se muestra: partiendo los partidos de cada uno en dos mitades, ninguna de sus
-estadísticas se repite (correlación entre -0,30 y 0,06), así que es sobre todo ruido.
+defensivas miden actividad, no calidad de colocación.
+
+Los porteros no tienen nota (issue #44). Medido con 43 porteros-temporada de 900' o más,
+partiendo sus partidos en dos mitades, lo que dice si paran bien no se repite (goles
+evitados -0,12; paradas por 90' 0,15): sería sobre todo ruido. Lo que sí se repite es su estilo
+(acierto en el pase 0,83; salidas 0,72; balones aéreos 0,41), pero más salidas o más pases no es
+ser mejor portero. Sus estadísticas están en marts.goalkeeper_stats.
 """
 
 import pandas as pd
@@ -39,7 +42,7 @@ MIN_MINUTES = 450
 SHRINKAGE_MINUTES = 450
 MAX_Z = 3.0
 
-# Estadística -> peso. Negativo: cuanto menos, mejor.
+# Estadística -> peso.
 WEIGHTS = {
     "F": {"npxg": 3, "goals": 2, "xa": 2, "assists": 1, "key_passes": 1, "duel_rate": 1},
     "M": {
@@ -54,9 +57,8 @@ WEIGHTS = {
         "duel_rate": 2, "tackles": 1.5, "recoveries": 1.5, "interceptions": 1,
         "xa": 2, "key_passes": 1, "assists": 0.5, "npxg": 0.5,
     },
-    "GK": {"goals_prevented": 4, "save_rate": 2, "goals_conceded": -1},
 }
-RATE_COLS = {"duel_rate", "save_rate"}
+RATE_COLS = {"duel_rate"}
 COUNT_COLS = sorted({c for weights in WEIGHTS.values() for c in weights} - RATE_COLS)
 
 
@@ -75,12 +77,11 @@ def _ratio(part: pd.Series, rest: pd.Series) -> pd.Series:
 
 def rate_players(df: pd.DataFrame) -> pd.DataFrame:
     """df: una fila por jugador-temporada con season, position, minutes, los totales de
-    COUNT_COLS, duels_won, duels_lost y saves. Los defensas ya deben venir como CB o FB
+    COUNT_COLS, duels_won y duels_lost. Los defensas ya deben venir como CB o FB
     (defender_group). Devuelve los jugadores con minutos y posición
     suficientes, con la columna rating añadida."""
     df = df[(df["minutes"] >= MIN_MINUTES) & df["position"].isin(WEIGHTS)].copy()
     df["duel_rate"] = _ratio(df["duels_won"], df["duels_lost"])
-    df["save_rate"] = _ratio(df["saves"], df["goals_conceded"])
     for col in COUNT_COLS:
         df[col] = df[col] * 90 / df["minutes"]
 
