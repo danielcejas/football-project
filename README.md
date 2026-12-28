@@ -69,8 +69,12 @@ O paso a paso, ver `src/scraping/`, `src/etl/build_core.py` y `src/analytics/com
 los de su puesto esa temporada. Los pesos de cada estadística, el cálculo y las limitaciones
 están documentados en ese módulo.
 
-En delanteros y centrocampistas, el dashboard muestra también qué parte del ataque de su equipo
-(xG sin penaltis + xA) genera cada uno en los minutos que juega.
+`src/analytics/roles.py` decide el puesto partido a partido con las alineaciones. Quien juega al
+menos un tercio de sus minutos en otro puesto tiene una nota en cada uno, y una global según los
+minutos.
+
+En delanteros, extremos, mediapuntas y mediocentros, el dashboard muestra también qué parte del
+ataque de su equipo (xG sin penaltis + xA) genera cada uno en los minutos que juega.
 
 ## Edad de los jugadores
 

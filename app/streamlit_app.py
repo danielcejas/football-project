@@ -17,7 +17,15 @@ BLUE = "#2a78d6"
 AQUA = "#1baf7a"
 
 # Los porteros no tienen nota (ver src/analytics/performance.py).
-POSITIONS = {"F": "Delanteros", "M": "Centrocampistas", "FB": "Laterales", "CB": "Centrales"}
+POSITIONS = {
+    "ST": "Delanteros", "W": "Extremos", "AM": "Mediapuntas", "CM": "Mediocentros",
+    "FB": "Laterales", "CB": "Centrales",
+}
+POSITION_SINGULAR = {
+    "ST": "Delantero", "W": "Extremo", "AM": "Mediapunta", "CM": "Mediocentro",
+    "FB": "Lateral", "CB": "Central",
+}
+ALL_POSITIONS = "ALL"
 MAX_PROSPECT_AGE = 21
 
 
@@ -86,20 +94,36 @@ def load_performance_seasons() -> list[str]:
 
 
 @st.cache_data(ttl=600)
-def load_player_performance(season: str, positions: list[str]) -> pd.DataFrame:
+def load_player_performance(season: str) -> pd.DataFrame:
+    """Una fila por jugador y puesto."""
     query = """
-        SELECT p.canonical_name AS player, t.canonical_name AS team, pp.position, pp.minutes,
-               pp.rating::float AS rating, pp.attack_share::float AS attack_share,
+        SELECT pp.player_id, p.canonical_name AS player, t.canonical_name AS team, pp.position,
+               pp.profile, pp.minutes, pp.rating::float AS rating,
+               pp.overall_rating::float AS overall_rating, pp.attack_share::float AS attack_share,
                EXTRACT(YEAR FROM AGE(LEAST(CURRENT_DATE, make_date(pp.season::int, 12, 31)),
                                      p.birth_date))::int AS age
         FROM marts.player_performance pp
         JOIN core.players p ON p.id = pp.player_id
         JOIN core.teams t ON t.id = pp.team_id
         WHERE pp.competition = 'La_liga' AND pp.season = :season
-            AND pp.position = ANY(:positions)
         ORDER BY pp.rating DESC
     """
-    return pd.read_sql(text(query), get_engine(), params={"season": season, "positions": positions})
+    return pd.read_sql(text(query), get_engine(), params={"season": season})
+
+
+def one_row_per_player(performance: pd.DataFrame) -> pd.DataFrame:
+    """Junta los puestos de cada jugador, empezando por el que más juega, con su nota global."""
+    df = performance.sort_values("minutes", ascending=False)
+    df = df.assign(position=df["position"].map(POSITION_SINGULAR))
+    return (
+        df.groupby("player_id")
+        .agg(
+            player=("player", "first"), age=("age", "first"), position=("position", " / ".join),
+            team=("team", "first"), minutes=("minutes", "sum"),
+            overall_rating=("overall_rating", "first"),
+        )
+        .sort_values("overall_rating", ascending=False)
+    )
 
 
 @st.cache_data(ttl=600)
@@ -305,14 +329,24 @@ else:
 
 st.header("Rendimiento por posición")
 st.caption(
-    "Nota de 0 a 100: en qué percentil está cada jugador frente a los de su mismo puesto esa "
-    "temporada (mínimo 450 minutos). En delanteros pesan sobre todo el xG, los goles y el xA; "
-    "en centrales, los duelos ganados, los despejes y los robos; en laterales, una mezcla de "
-    "duelos, robos y creación de ocasiones. En delanteros y centrocampistas, jugar en un "
-    "equipo grande ayuda a tener mejor nota; por eso se muestra también qué parte del ataque de "
-    "su equipo (xG sin penaltis + xA) genera cada uno en los minutos que juega: si todos "
-    "aportaran igual, sería un 9 %. Los porteros van aparte, sin nota."
+    "Nota de 0 a 100: en qué percentil está cada jugador frente a los de su puesto esa temporada "
+    "(mínimo 450 minutos). El puesto sale de las alineaciones, partido a partido. Quien juega al "
+    "menos un tercio de sus minutos en otro sitio aparece también en esa lista, solo con esos "
+    "partidos. La nota global junta todos sus puestos según los minutos. Extremos y mediapuntas "
+    "se comparan entre sí, cada uno con sus pesos."
 )
+PERFORMANCE_COLUMN_CONFIG = {
+    "player": st.column_config.TextColumn("Jugador"),
+    "age": st.column_config.NumberColumn("Edad"),
+    "position": st.column_config.TextColumn("Posición"),
+    "team": st.column_config.TextColumn("Equipo"),
+    "minutes": st.column_config.NumberColumn("Minutos"),
+    "profile": st.column_config.TextColumn("Perfil"),
+    "rating": st.column_config.ProgressColumn("Nota", min_value=0, max_value=100, format="%.0f"),
+    "overall_rating": st.column_config.ProgressColumn("Nota global", min_value=0, max_value=100, format="%.0f"),
+    "attack_share": st.column_config.NumberColumn("Parte del ataque", format="%.0f %%"),
+}
+OVERALL_COLUMNS = ["player", "age", "position", "team", "minutes", "overall_rating"]
 performance_seasons = load_performance_seasons()
 if not performance_seasons:
     show_no_data()
@@ -324,23 +358,31 @@ else:
         )
     with perf_col2:
         perf_position = st.selectbox(
-            "Posición", list(POSITIONS), format_func=POSITIONS.get, key="performance_position"
+            "Posición", [ALL_POSITIONS, *POSITIONS],
+            format_func=lambda p: POSITIONS.get(p, "Todas (nota global)"), key="performance_position",
         )
-    performance_df = load_player_performance(perf_season, [perf_position])
-    if perf_position not in ("F", "M"):
-        performance_df = performance_df.drop(columns="attack_share")
+    performance_df = load_player_performance(perf_season)
+    if perf_position == ALL_POSITIONS:
+        performance_df = one_row_per_player(performance_df)[OVERALL_COLUMNS]
+    else:
+        performance_df = performance_df[performance_df["position"] == perf_position]
+        columns = ["player", "age", "team", "minutes", "rating", "overall_rating"]
+        if perf_position in ("CM", "FB", "CB"):
+            columns.insert(4, "profile")
+            st.caption(
+                "El perfil es el reparto de pesos en el que mejor sale cada jugador. \"Completo\": sale "
+                "casi igual de bien en los dos."
+            )
+        if perf_position in ("ST", "W", "AM", "CM"):
+            columns.append("attack_share")
+            st.caption(
+                "Jugar en un equipo grande ayuda a tener mejor nota. Por eso se muestra también qué "
+                "parte del ataque de su equipo (xG sin penaltis + xA) genera cada uno en los minutos "
+                "que juega: si todos aportaran igual, sería un 9 %."
+            )
+        performance_df = performance_df[columns]
     st.dataframe(
-        performance_df[[c for c in ("player", "age", "team", "minutes", "rating", "attack_share") if c in performance_df]],
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "player": st.column_config.TextColumn("Jugador"),
-            "team": st.column_config.TextColumn("Equipo"),
-            "minutes": st.column_config.NumberColumn("Minutos"),
-            "rating": st.column_config.ProgressColumn("Nota", min_value=0, max_value=100, format="%.0f"),
-            "attack_share": st.column_config.NumberColumn("Parte del ataque", format="%.0f %%"),
-            "age": st.column_config.NumberColumn("Edad"),
-        },
+        performance_df, use_container_width=True, hide_index=True, column_config=PERFORMANCE_COLUMN_CONFIG
     )
 
 st.header("Porteros")
@@ -375,9 +417,9 @@ else:
 
 st.header("Futuras promesas")
 st.caption(
-    f"Jugadores de {MAX_PROSPECT_AGE} años o menos con una nota de rendimiento de 50 o más en su puesto (mínimo "
+    f"Jugadores de {MAX_PROSPECT_AGE} años o menos con una nota global de 50 o más (mínimo "
     "450 minutos). La edad es la de hoy en la temporada actual y la del 31 de diciembre en las "
-    "anteriores. La nota los compara con todos los de su posición, no solo con los jóvenes."
+    "anteriores. La nota los compara con todos los de su puesto, no solo con los jóvenes."
 )
 if not performance_seasons:
     show_no_data()
@@ -385,22 +427,13 @@ else:
     prospects_season = st.selectbox(
         "Temporada", performance_seasons, format_func=season_label, key="prospects_season"
     )
-    prospects = load_player_performance(prospects_season, list(POSITIONS))
-    prospects = prospects[(prospects["age"] <= MAX_PROSPECT_AGE) & (prospects["rating"] >= 50)]
+    prospects = one_row_per_player(load_player_performance(prospects_season))
+    prospects = prospects[(prospects["age"] <= MAX_PROSPECT_AGE) & (prospects["overall_rating"] >= 50)]
     st.dataframe(
-        prospects.assign(position=prospects["position"].map(POSITIONS))[
-            ["player", "age", "position", "team", "minutes", "rating"]
-        ],
+        prospects[OVERALL_COLUMNS],
         use_container_width=True,
         hide_index=True,
-        column_config={
-            "player": st.column_config.TextColumn("Jugador"),
-            "age": st.column_config.NumberColumn("Edad"),
-            "position": st.column_config.TextColumn("Posición"),
-            "team": st.column_config.TextColumn("Equipo"),
-            "minutes": st.column_config.NumberColumn("Minutos"),
-            "rating": st.column_config.ProgressColumn("Nota", min_value=0, max_value=100, format="%.0f"),
-        },
+        column_config=PERFORMANCE_COLUMN_CONFIG,
     )
 
 st.header("Jugadores parecidos")

@@ -24,6 +24,15 @@ ZERO_IF_MISSING = {
     "xg": "expected_goals",
     "xa": "expected_assists",
     "npxg": "expected_goals_non_penalty",
+    "penalties_missed": "missed_penalty",
+    "dribbles": "dribbles_succeeded",
+    "dribbled_past": "dribbled_past",
+    "big_chances_created": "big_chance_created_team_title",
+    "final_third_passes": "passes_into_final_third",
+    "crosses_completed": "accurate_crosses",
+    "aerials_won": "aerials_won",
+    "long_balls_completed": "long_balls_accurate",
+    "passes_completed": "accurate_passes",
 }
 NULL_IF_MISSING = {
     "tackles": "matchstats.headers.tackles",
@@ -38,7 +47,6 @@ NULL_IF_MISSING = {
     "goals_prevented": "goals_prevented",
     "sweeper_actions": "keeper_sweeper",
     "high_claims": "keeper_high_claim",
-    "passes_completed": "accurate_passes",
 }
 
 
@@ -124,7 +132,7 @@ def parse_match(match: dict, players: list[dict], lineups: dict, competition: st
     teams = _teams(match)
     positions = lineup_positions(lineups)
     slots = {
-        starter["player_id"]: starter.get("position_id")
+        starter["player_id"]: (starter.get("position_id"), lineups[side].get("formation"))
         for side in ("home", "away")
         for starter in lineups[side].get("starters") or []
     }
@@ -134,6 +142,7 @@ def parse_match(match: dict, players: list[dict], lineups: dict, competition: st
         if not stats.get("minutes_played"):
             continue
         player_id = player["player"]["id"]
+        slot, formation = slots.get(player_id, (None, None))
         rows.append(
             {
                 **_match_columns(match, competition, season),
@@ -141,11 +150,13 @@ def parse_match(match: dict, players: list[dict], lineups: dict, competition: st
                 "team": teams[player["team_id"]],
                 "player_name": player["player"]["name"],
                 "position": positions.get(player_id),
-                "lineup_slot": slots.get(player_id),
+                "lineup_slot": slot,
+                "formation": formation,
                 "minutes": stats["minutes_played"],
                 **{column: stats.get(key) or 0 for column, key in ZERO_IF_MISSING.items()},
                 **{column: stats.get(key) for column, key in NULL_IF_MISSING.items()},
-                "passes_attempted": _attempts(player, "accurate_passes"),
+                "passes_attempted": _attempts(player, "accurate_passes") or 0,
+                "long_balls_attempted": _attempts(player, "long_balls_accurate") or 0,
             }
         )
     return rows
