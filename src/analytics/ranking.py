@@ -77,6 +77,16 @@ def club_elo_update(
     return home_rating + home_delta, away_rating + away_delta, home_delta, away_delta
 
 
+def goal_contributions(goals, assists, xg, xa) -> tuple[float, float]:
+    """(goles + asistencias, lo esperado) de un jugador en un partido, para player_elo_update.
+
+    Se compara con el xG completo, no con el npxG (issue #39): los goles incluyen los de
+    penalti, y sin su xG cada uno contaba como un gol entero por encima de lo esperado.
+    Así marcar un penalti suma unos 0,2 goles y fallarlo resta unos 0,8.
+    """
+    return (goals or 0) + (assists or 0), float(xg or 0) + float(xa or 0)
+
+
 def player_elo_update(
     rating: float,
     minutes: float,
@@ -93,12 +103,12 @@ def player_elo_update(
     - team_component: recompensa formar parte de un resultado mejor de lo esperado
       (mismos team_actual/team_expected que en club_elo_update).
     - performance_component: recompensa rendir por encima de las métricas subyacentes
-      (goles+asistencias por encima de npxG+xA).
+      (goles+asistencias por encima de xG+xA, ver goal_contributions).
 
     Auditoría (issue #21): antes performance_component NO se ponderaba por minutos, con
     el argumento de que ya es un total del partido. Con datos reales esto producía
     deltas desproporcionados para suplentes con muestras minúsculas -- ej. un jugador que
-    entra 8-11 minutos y anota gol+asistencia (sobre un npxG+xA de apenas ~0.1-0.2)
+    entra 8-11 minutos y anota gol+asistencia (sobre un xG+xA de apenas ~0.1-0.2)
     recibía un delta de +15, equivalente al de una actuación completa de 90' realmente
     sobresaliente. Un gol suelto en una muestra tan pequeña es sobre todo ruido, no señal
     fiable de calidad -- se pondera igual que team_component para que un cameo corto no

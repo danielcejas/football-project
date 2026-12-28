@@ -257,7 +257,9 @@ with st.expander("Ver tabla"):
 
 st.header("Ranking de jugadores (top 20)")
 st.caption(
-    "Elo de cada jugador al final (o al momento más reciente) de la temporada elegida."
+    "Elo de cada jugador al final (o al momento más reciente) de la temporada elegida. Sube "
+    "cuando su equipo gana más de lo esperado y cuando él suma más goles y asistencias que "
+    "su xG y xA. No mide cuánto produce: para eso está 'Rendimiento por posición'."
 )
 player_season = st.selectbox("Temporada", available_seasons, format_func=season_label, key="player_season")
 player_df = load_player_rankings(player_season)

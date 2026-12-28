@@ -17,7 +17,13 @@ from collections import defaultdict
 
 from sqlalchemy import text
 
-from src.analytics.ranking import club_elo_update, expected_score, player_elo_update, seed_rating
+from src.analytics.ranking import (
+    club_elo_update,
+    expected_score,
+    goal_contributions,
+    player_elo_update,
+    seed_rating,
+)
 from src.db.connection import get_engine
 
 INITIAL_RATING = 1500.0
@@ -63,7 +69,7 @@ def compute_and_store(competition: str, season: str) -> None:
         rows = conn.execute(
             text(
                 """
-                SELECT match_id, player_id, team_id, minutes, goals, assists, xg, xa, npg, npxg
+                SELECT match_id, player_id, team_id, minutes, goals, assists, xg, xa
                 FROM core.player_match_stats
                 """
             )
@@ -117,8 +123,9 @@ def compute_and_store(competition: str, season: str) -> None:
 
         for ps in player_stats_by_match.get(m.id, []):
             rating_before = player_ratings[ps.player_id]
-            goal_contribution = (ps.goals or 0) + (ps.assists or 0)
-            expected_goal_contribution = float(ps.npxg or 0) + float(ps.xa or 0)
+            goal_contribution, expected_goal_contribution = goal_contributions(
+                ps.goals, ps.assists, ps.xg, ps.xa
+            )
             rating_after, delta = player_elo_update(
                 rating_before,
                 minutes=ps.minutes or 0,
