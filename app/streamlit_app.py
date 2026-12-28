@@ -88,7 +88,7 @@ def load_performance_seasons() -> list[str]:
 def load_player_performance(season: str, position: str) -> pd.DataFrame:
     query = """
         SELECT p.canonical_name AS player, t.canonical_name AS team, pp.minutes,
-               pp.rating::float AS rating
+               pp.rating::float AS rating, pp.attack_share::float AS attack_share
         FROM marts.player_performance pp
         JOIN core.players p ON p.id = pp.player_id
         JOIN core.teams t ON t.id = pp.team_id
@@ -274,7 +274,9 @@ st.caption(
     "temporada (mínimo 450 minutos). En delanteros pesan sobre todo el xG, los goles y el xA; "
     "en centrales, los duelos ganados, los despejes y los robos; en laterales, una mezcla de "
     "duelos, robos y creación de ocasiones. En delanteros y centrocampistas, jugar en un "
-    "equipo grande ayuda a tener mejor nota. No hay nota de porteros porque sus estadísticas "
+    "equipo grande ayuda a tener mejor nota; por eso se muestra también qué parte del ataque de "
+    "su equipo (xG sin penaltis + xA) genera cada uno en los minutos que juega: si todos "
+    "aportaran igual, sería un 9 %. No hay nota de porteros porque sus estadísticas "
     "varían demasiado para ser fiables."
 )
 performance_seasons = load_performance_seasons()
@@ -290,8 +292,11 @@ else:
         perf_position = st.selectbox(
             "Posición", list(POSITIONS), format_func=POSITIONS.get, key="performance_position"
         )
+    performance_df = load_player_performance(perf_season, perf_position)
+    if perf_position not in ("F", "M"):
+        performance_df = performance_df.drop(columns="attack_share")
     st.dataframe(
-        load_player_performance(perf_season, perf_position),
+        performance_df,
         use_container_width=True,
         hide_index=True,
         column_config={
@@ -299,6 +304,7 @@ else:
             "team": st.column_config.TextColumn("Equipo"),
             "minutes": st.column_config.NumberColumn("Minutos"),
             "rating": st.column_config.ProgressColumn("Nota", min_value=0, max_value=100, format="%.0f"),
+            "attack_share": st.column_config.NumberColumn("Parte del ataque", format="%.0f %%"),
         },
     )
 
