@@ -16,7 +16,8 @@ from src.db.connection import get_engine
 BLUE = "#2a78d6"
 AQUA = "#1baf7a"
 
-POSITIONS = {"F": "Delanteros", "M": "Centrocampistas", "D": "Defensas", "GK": "Porteros"}
+# Los porteros no se muestran: su nota es sobre todo ruido (ver src/analytics/performance.py).
+POSITIONS = {"F": "Delanteros", "M": "Centrocampistas", "FB": "Laterales", "CB": "Centrales"}
 
 
 def season_label(season: str) -> str:
@@ -270,10 +271,11 @@ else:
 st.header("Rendimiento por posición")
 st.caption(
     "Nota de 0 a 100: en qué percentil está cada jugador frente a los de su mismo puesto esa "
-    "temporada (mínimo 450 minutos). En ataque pesan sobre todo el xG, los goles y el xA; en "
-    "defensa, los duelos ganados y los robos; en portería, los goles evitados. Los laterales "
-    "ofensivos salen perjudicados porque se comparan con los centrales, y la nota de los "
-    "porteros es la menos fiable: varía mucho de una temporada a otra."
+    "temporada (mínimo 450 minutos). En delanteros pesan sobre todo el xG, los goles y el xA; "
+    "en centrales, los duelos ganados, los despejes y los robos; en laterales, una mezcla de "
+    "duelos, robos y creación de ocasiones. En delanteros y centrocampistas, jugar en un "
+    "equipo grande ayuda a tener mejor nota. No hay nota de porteros porque sus estadísticas "
+    "varían demasiado para ser fiables."
 )
 performance_seasons = load_performance_seasons()
 if not performance_seasons:

@@ -30,6 +30,7 @@ def test_parse_maps_team_position_and_stats():
     )
     assert (starter["team"], starter["position"], starter["goals"], starter["xg"]) == ("Athletic Club", "F", 1, 0.4)
     assert (substitute["team"], substitute["position"]) == ("Alaves", "D")
+    assert (starter["lineup_slot"], substitute["lineup_slot"]) == (105, None)
 
 
 def test_omitted_attacking_stats_are_zero_but_omitted_saves_are_unknown():

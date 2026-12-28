@@ -12,15 +12,19 @@ Cálculo, dentro de cada posición y temporada:
 3. Se acerca a la media a quien ha jugado poco: con 450' cuenta la mitad, con 1.350' el 75 %.
 4. La nota es el percentil del resultado.
 
+Los defensas se dividen en centrales (CB) y laterales (FB) según dónde hayan sido titulares
+más veces esa temporada (issue #44): compararlos juntos hundía a los laterales ofensivos.
+Un carrilero de una defensa de tres cuenta como lateral.
+
 Los datos defensivos no se ajustan por posesión. Medido con La Liga 2025/26 y 2026/27, sin
 ajustar apenas dependen de lo bueno que sea el equipo (correlación con su Elo de -0,15 a
 0,05 en defensas), y el ajuste habitual la subía hasta 0,43: premiaría a los equipos
 grandes.
 
-Limitaciones: laterales y centrales comparten grupo, lo que perjudica a los laterales
-ofensivos; jugar en un equipo grande facilita los datos ofensivos; las acciones
-defensivas miden actividad, no calidad de colocación; y la nota de los porteros es la menos
-fiable, porque los goles evitados varían mucho de una temporada a otra.
+Limitaciones: jugar en un equipo grande facilita los datos ofensivos; las acciones
+defensivas miden actividad, no calidad de colocación. La nota de los porteros se calcula pero
+no se muestra: partiendo los partidos de cada uno en dos mitades, ninguna de sus
+estadísticas se repite (correlación entre -0,30 y 0,06), así que es sobre todo ruido.
 """
 
 import pandas as pd
@@ -36,14 +40,26 @@ WEIGHTS = {
         "xa": 2, "key_passes": 1, "npxg": 2, "goals": 1, "assists": 1,
         "tackles": 1, "interceptions": 1, "recoveries": 1.5, "duel_rate": 1.5,
     },
-    "D": {
-        "duel_rate": 3, "tackles": 1.5, "interceptions": 1.5, "clearances": 1,
-        "shot_blocks": 1, "recoveries": 1, "xa": 1, "npxg": 0.5,
+    "CB": {
+        "duel_rate": 3, "interceptions": 1.5, "clearances": 1.5, "tackles": 1,
+        "shot_blocks": 1, "recoveries": 1,
+    },
+    "FB": {
+        "duel_rate": 2, "tackles": 1.5, "recoveries": 1.5, "interceptions": 1,
+        "xa": 2, "key_passes": 1, "assists": 0.5, "npxg": 0.5,
     },
     "GK": {"goals_prevented": 4, "save_rate": 2, "goals_conceded": -1},
 }
 RATE_COLS = {"duel_rate", "save_rate"}
 COUNT_COLS = sorted({c for weights in WEIGHTS.values() for c in weights} - RATE_COLS)
+
+
+def defender_group(starts_as_center_back: int, starts: int) -> str | None:
+    """CB o FB según el puesto en el que más haya salido de titular. Con empate, CB. Sin
+    titularidades no se puede saber y se queda fuera."""
+    if not starts:
+        return None
+    return "CB" if starts_as_center_back * 2 >= starts else "FB"
 
 
 def _ratio(part: pd.Series, rest: pd.Series) -> pd.Series:
@@ -53,7 +69,8 @@ def _ratio(part: pd.Series, rest: pd.Series) -> pd.Series:
 
 def rate_players(df: pd.DataFrame) -> pd.DataFrame:
     """df: una fila por jugador-temporada con season, position, minutes, los totales de
-    COUNT_COLS, duels_won, duels_lost y saves. Devuelve los jugadores con minutos y posición
+    COUNT_COLS, duels_won, duels_lost y saves. Los defensas ya deben venir como CB o FB
+    (defender_group). Devuelve los jugadores con minutos y posición
     suficientes, con la columna rating añadida."""
     df = df[(df["minutes"] >= MIN_MINUTES) & df["position"].isin(WEIGHTS)].copy()
     df["duel_rate"] = _ratio(df["duels_won"], df["duels_lost"])
