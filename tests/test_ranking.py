@@ -1,6 +1,12 @@
 import pytest
 
-from src.analytics.ranking import club_elo_update, expected_score, player_elo_update, seed_rating
+from src.analytics.ranking import (
+    club_elo_update,
+    expected_score,
+    goal_contributions,
+    player_elo_update,
+    seed_rating,
+)
 
 
 def test_expected_score_equal_ratings_no_adjustment():
@@ -96,6 +102,20 @@ def test_player_elo_zero_minutes_has_no_team_component():
         goal_contribution=0, expected_goal_contribution=0,
     )
     assert delta == pytest.approx(0.0)
+
+
+def _delta(goals, xg):
+    actual, expected = goal_contributions(goals, 0, xg, None)
+    return player_elo_update(
+        1500, minutes=90, team_actual=0.5, team_expected=0.5,
+        goal_contribution=actual, expected_goal_contribution=expected,
+    )[1]
+
+
+def test_penalty_moves_rating_less_than_an_open_play_goal():
+    # issue #39: un penalti (xG 0,79) no puede contar como un gol de jugada (xG 0,1)
+    assert 0 < _delta(goals=1, xg=0.79) < _delta(goals=1, xg=0.1) / 3
+    assert _delta(goals=0, xg=0.79) < 0
 
 
 def test_seed_rating_at_base_rating_stays_unchanged():
