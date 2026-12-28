@@ -1,4 +1,4 @@
-"""Dashboard mínimo: rankings Elo de clubes y jugadores de La Liga 2025/2026,
+"""Dashboard mínimo: rankings Elo de clubes y jugadores de La Liga,
 calculados en src/analytics/compute_rankings.py y guardados en marts.*"""
 
 import sys
@@ -211,6 +211,10 @@ def load_similar_teams(team_id: int, season: str) -> pd.DataFrame:
     return pd.read_sql(text(query), get_engine(), params={"team_id": team_id, "season": season})
 
 
+def show_no_data() -> None:
+    st.info("Todavía no hay datos para esta sección.")
+
+
 def ranking_chart(
     df: pd.DataFrame, category_col: str, color: str, height: int, value_col: str = "elo_rating", x_title: str = "Rating Elo"
 ) -> alt.Chart:
@@ -264,13 +268,16 @@ def valuation_chart(df: pd.DataFrame) -> alt.Chart:
     return (reference_line + points).properties(height=450)
 
 
-st.title("⚽ Football Analytics — La Liga 2025/2026")
+st.title("⚽ Football Analytics — La Liga")
 st.caption(
     "Rating Elo propio (no oficial): sube o baja tras cada partido según el resultado, "
-    "el rival y, para jugadores, su rendimiento individual. Datos: Understat + Transfermarkt."
+    "el rival y, para jugadores, su rendimiento individual. Datos: football-data.co.uk, Understat y Transfermarkt."
 )
 
 available_seasons = load_available_seasons()
+if not available_seasons:
+    st.info("No hay partidos cargados. Ejecuta `python -m src.flows.club_pipeline`.")
+    st.stop()
 
 st.header("Ranking de clubes")
 st.caption(
@@ -294,13 +301,16 @@ st.caption(
 )
 player_season = st.selectbox("Temporada", available_seasons, format_func=season_label, key="player_season")
 player_df = load_player_rankings(player_season)
-st.altair_chart(ranking_chart(player_df, "player", AQUA, height=24 * len(player_df)), use_container_width=True)
-with st.expander("Ver tabla"):
-    st.dataframe(
-        player_df.assign(elo_rating=player_df["elo_rating"].round(1)),
-        use_container_width=True,
-        hide_index=True,
-    )
+if player_df.empty:
+    show_no_data()
+else:
+    st.altair_chart(ranking_chart(player_df, "player", AQUA, height=24 * len(player_df)), use_container_width=True)
+    with st.expander("Ver tabla"):
+        st.dataframe(
+            player_df.assign(elo_rating=player_df["elo_rating"].round(1)),
+            use_container_width=True,
+            hide_index=True,
+        )
 
 st.header("Valoración Moneyball (delanteros y centrocampistas)")
 st.caption(
@@ -316,33 +326,36 @@ st.caption(
     "comportamiento esperado, no un error."
 )
 valuation_df = load_player_valuation()
-st.altair_chart(valuation_chart(valuation_df), use_container_width=True)
+if valuation_df.empty:
+    show_no_data()
+else:
+    st.altair_chart(valuation_chart(valuation_df), use_container_width=True)
 
-VALUATION_COLUMN_CONFIG = {
-    "player": st.column_config.TextColumn("Jugador"),
-    "market_value_eur": st.column_config.NumberColumn("Valor mercado (€)", format="compact"),
-    "predicted_value_eur": st.column_config.NumberColumn("Valor predicho (€)", format="compact"),
-    "value_gap_pct": st.column_config.NumberColumn("Gap", format="%.0f%%"),
-}
-VALUATION_DISPLAY_COLS = ["player", "market_value_eur", "predicted_value_eur", "value_gap_pct"]
+    VALUATION_COLUMN_CONFIG = {
+        "player": st.column_config.TextColumn("Jugador"),
+        "market_value_eur": st.column_config.NumberColumn("Valor mercado (€)", format="compact"),
+        "predicted_value_eur": st.column_config.NumberColumn("Valor predicho (€)", format="compact"),
+        "value_gap_pct": st.column_config.NumberColumn("Gap", format="%.0f%%"),
+    }
+    VALUATION_DISPLAY_COLS = ["player", "market_value_eur", "predicted_value_eur", "value_gap_pct"]
 
-col1, col2 = st.columns(2)
-with col1:
-    st.subheader("Posibles gangas")
-    st.dataframe(
-        valuation_df.nlargest(10, "value_gap_eur")[VALUATION_DISPLAY_COLS],
-        use_container_width=True,
-        hide_index=True,
-        column_config=VALUATION_COLUMN_CONFIG,
-    )
-with col2:
-    st.subheader("Posibles sobrevaloraciones")
-    st.dataframe(
-        valuation_df.nsmallest(10, "value_gap_eur")[VALUATION_DISPLAY_COLS],
-        use_container_width=True,
-        hide_index=True,
-        column_config=VALUATION_COLUMN_CONFIG,
-    )
+    col1, col2 = st.columns(2)
+    with col1:
+        st.subheader("Posibles gangas")
+        st.dataframe(
+            valuation_df.nlargest(10, "value_gap_eur")[VALUATION_DISPLAY_COLS],
+            use_container_width=True,
+            hide_index=True,
+            column_config=VALUATION_COLUMN_CONFIG,
+        )
+    with col2:
+        st.subheader("Posibles sobrevaloraciones")
+        st.dataframe(
+            valuation_df.nsmallest(10, "value_gap_eur")[VALUATION_DISPLAY_COLS],
+            use_container_width=True,
+            hide_index=True,
+            column_config=VALUATION_COLUMN_CONFIG,
+        )
 
 st.header("Jugadores parecidos")
 st.caption(
@@ -354,20 +367,23 @@ st.caption(
     "defensas o porteros no sería real."
 )
 similarity_options = load_similarity_options()
-selected_label = st.selectbox("Elige un jugador y temporada", similarity_options["label"])
-selected_row = similarity_options.loc[similarity_options["label"] == selected_label].iloc[0]
-similar_df = load_similar_players(int(selected_row["id"]), selected_row["season"])
-st.dataframe(
-    similar_df[["similar_player", "position", "similar_season", "similarity"]],
-    use_container_width=True,
-    hide_index=True,
-    column_config={
-        "similar_player": st.column_config.TextColumn("Jugador parecido"),
-        "position": st.column_config.TextColumn("Posición"),
-        "similar_season": st.column_config.TextColumn("Temporada"),
-        "similarity": st.column_config.NumberColumn("Similitud", format="%.3f"),
-    },
-)
+if similarity_options.empty:
+    show_no_data()
+else:
+    selected_label = st.selectbox("Elige un jugador y temporada", similarity_options["label"])
+    selected_row = similarity_options.loc[similarity_options["label"] == selected_label].iloc[0]
+    similar_df = load_similar_players(int(selected_row["id"]), selected_row["season"])
+    st.dataframe(
+        similar_df[["similar_player", "position", "similar_season", "similarity"]],
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "similar_player": st.column_config.TextColumn("Jugador parecido"),
+            "position": st.column_config.TextColumn("Posición"),
+            "similar_season": st.column_config.TextColumn("Temporada"),
+            "similarity": st.column_config.NumberColumn("Similitud", format="%.3f"),
+        },
+    )
 
 st.header("Equipos que juegan parecido")
 st.caption(
@@ -378,19 +394,22 @@ st.caption(
     "juego que se mantiene) o a otro equipo de cualquier temporada."
 )
 team_style_options = load_team_style_options()
-selected_team_label = st.selectbox("Elige un equipo y temporada", team_style_options["label"])
-selected_team_row = team_style_options.loc[team_style_options["label"] == selected_team_label].iloc[0]
-similar_teams_df = load_similar_teams(int(selected_team_row["id"]), selected_team_row["season"])
-st.dataframe(
-    similar_teams_df[["similar_team", "similar_season", "similarity"]],
-    use_container_width=True,
-    hide_index=True,
-    column_config={
-        "similar_team": st.column_config.TextColumn("Equipo parecido"),
-        "similar_season": st.column_config.TextColumn("Temporada"),
-        "similarity": st.column_config.NumberColumn("Similitud", format="%.3f"),
-    },
-)
+if team_style_options.empty:
+    show_no_data()
+else:
+    selected_team_label = st.selectbox("Elige un equipo y temporada", team_style_options["label"])
+    selected_team_row = team_style_options.loc[team_style_options["label"] == selected_team_label].iloc[0]
+    similar_teams_df = load_similar_teams(int(selected_team_row["id"]), selected_team_row["season"])
+    st.dataframe(
+        similar_teams_df[["similar_team", "similar_season", "similarity"]],
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "similar_team": st.column_config.TextColumn("Equipo parecido"),
+            "similar_season": st.column_config.TextColumn("Temporada"),
+            "similarity": st.column_config.NumberColumn("Similitud", format="%.3f"),
+        },
+    )
 
 st.header("Forma reciente (últimos 5 partidos)")
 st.caption("Suma de los deltas de Elo de los últimos 5 partidos — mide momento, no nivel absoluto.")
@@ -403,10 +422,13 @@ with form_col1:
     )
 with form_col2:
     player_form_df = load_player_form()
-    st.altair_chart(
-        ranking_chart(player_form_df, "player", AQUA, height=22 * len(player_form_df), value_col="form_score", x_title="Forma"),
-        use_container_width=True,
-    )
+    if player_form_df.empty:
+        show_no_data()
+    else:
+        st.altair_chart(
+            ranking_chart(player_form_df, "player", AQUA, height=22 * len(player_form_df), value_col="form_score", x_title="Forma"),
+            use_container_width=True,
+        )
 
 st.header("Mejores de la semana")
 st.caption("Mayor delta de Elo en un único partido, dentro de los últimos 7 días respecto al partido más reciente registrado.")

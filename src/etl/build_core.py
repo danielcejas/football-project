@@ -86,7 +86,9 @@ def build_matches(competition: str, season: str) -> int:
                 JOIN core.teams ht ON ht.canonical_name = pm.home_team
                 JOIN core.teams at ON at.canonical_name = pm.away_team
                 WHERE pm.season = :season
-                ON CONFLICT (understat_match_id) DO UPDATE SET
+                ON CONFLICT (competition, season, home_team_id, away_team_id) DO UPDATE SET
+                    understat_match_id = EXCLUDED.understat_match_id,
+                    match_date = EXCLUDED.match_date,
                     home_score = EXCLUDED.home_score,
                     away_score = EXCLUDED.away_score
                 """
