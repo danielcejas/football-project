@@ -8,8 +8,11 @@ import sys
 import pandas as pd
 from sqlalchemy import text
 
-from src.analytics.performance import rate_players
+from src.analytics.performance import defender_group, rate_players
 from src.db.connection import get_engine
+
+# Huecos de los centrales en la formación, con línea de cuatro (34, 36) o de tres (33, 35, 37).
+CENTER_BACK_SLOTS = [33, 34, 35, 36, 37]
 
 
 def load_features(competition: str) -> pd.DataFrame:
@@ -24,14 +27,25 @@ def load_features(competition: str) -> pd.DataFrame:
                SUM(s.shot_blocks) AS shot_blocks, SUM(s.recoveries) AS recoveries,
                SUM(s.duels_won) AS duels_won, SUM(s.duels_lost) AS duels_lost,
                SUM(s.saves) AS saves, SUM(s.goals_conceded) AS goals_conceded,
-               SUM(s.goals_prevented)::float AS goals_prevented
+               SUM(s.goals_prevented)::float AS goals_prevented,
+               COUNT(s.lineup_slot) AS starts,
+               COUNT(*) FILTER (WHERE s.lineup_slot = ANY(:center_back_slots)) AS center_back_starts
         FROM staging.pitchapi_player_matches s
         JOIN core.players p ON p.pitchapi_player_id = s.pitchapi_player_id
         JOIN core.teams t ON t.canonical_name = s.team
         WHERE s.competition = :competition
         GROUP BY p.id, s.season, p.position
     """
-    return pd.read_sql(text(query), get_engine(), params={"competition": competition})
+    params = {"competition": competition, "center_back_slots": CENTER_BACK_SLOTS}
+    df = pd.read_sql(text(query), get_engine(), params=params)
+    defenders = df["position"] == "D"
+    df.loc[defenders, "position"] = [
+        defender_group(center_back, starts)
+        for center_back, starts in zip(
+            df.loc[defenders, "center_back_starts"], df.loc[defenders, "starts"]
+        )
+    ]
+    return df
 
 
 def run(competition: str = "La_liga") -> None:

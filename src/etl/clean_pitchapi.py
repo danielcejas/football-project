@@ -111,6 +111,11 @@ def parse_match(match: dict, players: list[dict], lineups: dict, competition: st
     """Un dict por jugador que participó."""
     teams = _teams(match)
     positions = lineup_positions(lineups)
+    slots = {
+        starter["player_id"]: starter.get("position_id")
+        for side in ("home", "away")
+        for starter in lineups[side].get("starters") or []
+    }
     rows = []
     for player in players:
         stats = _flat_stats(player)
@@ -124,6 +129,7 @@ def parse_match(match: dict, players: list[dict], lineups: dict, competition: st
                 "team": teams[player["team_id"]],
                 "player_name": player["player"]["name"],
                 "position": positions.get(player_id),
+                "lineup_slot": slots.get(player_id),
                 "minutes": stats["minutes_played"],
                 **{column: stats.get(key) or 0 for column, key in ZERO_IF_MISSING.items()},
                 **{column: stats.get(key) for column, key in NULL_IF_MISSING.items()},
