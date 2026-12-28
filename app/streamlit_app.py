@@ -400,7 +400,11 @@ else:
     )
 
 st.header("Forma reciente (últimos 5 partidos)")
-st.caption("Suma de los deltas de Elo de los últimos 5 partidos — mide momento, no nivel absoluto.")
+st.caption(
+    "Cuánto Elo ha ganado o perdido cada equipo en sus últimos 5 partidos de liga de esta "
+    "temporada: mide la racha, no el nivel. En jugadores se miran los últimos 5 partidos de "
+    "su equipo; los que no jugó no suman."
+)
 form_col1, form_col2 = st.columns(2)
 with form_col1:
     club_form_df = load_club_form()
