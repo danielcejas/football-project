@@ -9,7 +9,7 @@ MATCH = {
     "away_team": {"id": "t_2", "name": "Deportivo Alavés"},
 }
 LINEUPS = {
-    "home": {"starters": [{"player_id": "p_1", "position_id": 105}], "subs": []},
+    "home": {"formation": "4-3-3", "starters": [{"player_id": "p_1", "position_id": 105}], "subs": []},
     "away": {"starters": [], "subs": [{"player_id": "p_2", "position_id": 1}]},
 }
 
@@ -31,6 +31,7 @@ def test_parse_maps_team_position_and_stats():
     assert (starter["team"], starter["position"], starter["goals"], starter["xg"]) == ("Athletic Club", "F", 1, 0.4)
     assert (substitute["team"], substitute["position"]) == ("Alaves", "D")
     assert (starter["lineup_slot"], substitute["lineup_slot"]) == (105, None)
+    assert starter["formation"] == "4-3-3"
 
 
 def test_omitted_attacking_stats_are_zero_but_omitted_saves_are_unknown():
