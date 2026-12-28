@@ -16,7 +16,7 @@ from src.db.connection import get_engine
 BLUE = "#2a78d6"
 AQUA = "#1baf7a"
 
-# Los porteros no se muestran: su nota es sobre todo ruido (ver src/analytics/performance.py).
+# Los porteros no tienen nota (ver src/analytics/performance.py).
 POSITIONS = {"F": "Delanteros", "M": "Centrocampistas", "FB": "Laterales", "CB": "Centrales"}
 MAX_PROSPECT_AGE = 21
 
@@ -100,6 +100,25 @@ def load_player_performance(season: str, positions: list[str]) -> pd.DataFrame:
         ORDER BY pp.rating DESC
     """
     return pd.read_sql(text(query), get_engine(), params={"season": season, "positions": positions})
+
+
+@st.cache_data(ttl=600)
+def load_goalkeepers(season: str) -> pd.DataFrame:
+    query = """
+        SELECT p.canonical_name AS player,
+               EXTRACT(YEAR FROM AGE(LEAST(CURRENT_DATE, make_date(g.season::int, 12, 31)),
+                                     p.birth_date))::int AS age,
+               t.canonical_name AS team, g.minutes, g.save_pct::float AS save_pct,
+               g.goals_prevented::float AS goals_prevented,
+               g.sweeper_actions_90::float AS sweeper_actions_90,
+               g.high_claims_90::float AS high_claims_90, g.pass_pct::float AS pass_pct
+        FROM marts.goalkeeper_stats g
+        JOIN core.players p ON p.id = g.player_id
+        JOIN core.teams t ON t.id = g.team_id
+        WHERE g.competition = 'La_liga' AND g.season = :season AND g.minutes >= 450
+        ORDER BY g.minutes DESC, player
+    """
+    return pd.read_sql(text(query), get_engine(), params={"season": season})
 
 
 @st.cache_data(ttl=600)
@@ -282,8 +301,7 @@ st.caption(
     "duelos, robos y creación de ocasiones. En delanteros y centrocampistas, jugar en un "
     "equipo grande ayuda a tener mejor nota; por eso se muestra también qué parte del ataque de "
     "su equipo (xG sin penaltis + xA) genera cada uno en los minutos que juega: si todos "
-    "aportaran igual, sería un 9 %. No hay nota de porteros porque sus estadísticas "
-    "varían demasiado para ser fiables."
+    "aportaran igual, sería un 9 %. Los porteros van aparte, sin nota."
 )
 performance_seasons = load_performance_seasons()
 if not performance_seasons:
@@ -312,6 +330,36 @@ else:
             "rating": st.column_config.ProgressColumn("Nota", min_value=0, max_value=100, format="%.0f"),
             "attack_share": st.column_config.NumberColumn("Parte del ataque", format="%.0f %%"),
             "age": st.column_config.NumberColumn("Edad"),
+        },
+    )
+
+st.header("Porteros")
+st.caption(
+    "Sin nota, a propósito: las paradas y los goles evitados cuentan lo que ha pasado, pero cambian "
+    "tanto de unos partidos a otros que no dicen quién es mejor. Las salidas, los balones "
+    "aéreos y el pase sí se repiten, pero describen el estilo, no la calidad. Mínimo 450 "
+    "minutos, ordenados por minutos jugados."
+)
+if not performance_seasons:
+    show_no_data()
+else:
+    goalkeeper_season = st.selectbox(
+        "Temporada", performance_seasons, format_func=season_label, key="goalkeeper_season"
+    )
+    st.dataframe(
+        load_goalkeepers(goalkeeper_season),
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "player": st.column_config.TextColumn("Jugador"),
+            "age": st.column_config.NumberColumn("Edad"),
+            "team": st.column_config.TextColumn("Equipo"),
+            "minutes": st.column_config.NumberColumn("Minutos"),
+            "save_pct": st.column_config.NumberColumn("Paradas", format="%.0f %%"),
+            "goals_prevented": st.column_config.NumberColumn("Goles evitados", format="%+.1f"),
+            "sweeper_actions_90": st.column_config.NumberColumn("Salidas por 90'", format="%.1f"),
+            "high_claims_90": st.column_config.NumberColumn("Balones aéreos por 90'", format="%.1f"),
+            "pass_pct": st.column_config.NumberColumn("Acierto en el pase", format="%.0f %%"),
         },
     )
 
