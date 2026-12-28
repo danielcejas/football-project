@@ -7,8 +7,9 @@ dashboard en Streamlit.
 
 ## Stack
 
-- **Fuentes de datos**: Understat (xG/xA/tiros/pases clave) y Transfermarkt (valor de
-  mercado, edad, posición). FBref se evaluó y se descartó — bloqueado por Cloudflare.
+- **Fuentes de datos**: football-data.co.uk (resultados, tiros y, desde 2026/27, xG por
+  equipo), Understat (xG/xA/tiros/pases clave por jugador; **caído desde noviembre de
+  2026**) y Transfermarkt (valor de mercado, edad, posición). FBref se evaluó y se descartó — bloqueado por Cloudflare.
 - **Base de datos**: Postgres (Docker Compose).
 - **Orquestación**: Prefect.
 - **Frontend**: Streamlit + Altair.
@@ -22,7 +23,19 @@ pip install -r requirements.txt
 python -m src.db.apply_schema
 ```
 
-## Cargar datos y calcular analítica (una temporada/competición)
+## Resultados y Elo de clubes
+
+```bash
+python -m src.flows.club_pipeline         # de 2023/24 a la temporada actual
+python -m src.flows.club_pipeline 2026    # solo 2026/27
+```
+
+El Elo de cada temporada parte del final de la anterior: si se corrige una temporada
+antigua hay que recalcular también las siguientes.
+
+## Pipeline completo con jugadores (una temporada/competición)
+
+Necesita Understat, así que ahora mismo falla en el primer paso.
 
 ```bash
 python -m src.flows.daily_pipeline
