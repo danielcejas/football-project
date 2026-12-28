@@ -1,0 +1,49 @@
+import pytest
+
+from src.etl.clean_pitchapi import parse_match, starter_position
+
+MATCH = {
+    "id": "m_1",
+    "date": "2026-12-21",
+    "home_team": {"id": "t_1", "name": "Athletic Club"},
+    "away_team": {"id": "t_2", "name": "Deportivo Alavés"},
+}
+LINEUPS = {
+    "home": {"starters": [{"player_id": "p_1", "position_id": 105}], "subs": []},
+    "away": {"starters": [], "subs": [{"player_id": "p_2", "position_id": 1}]},
+}
+
+
+def _player(player_id, team_id, **stats):
+    group = {key: {"key": key, "stat": {"value": value}} for key, value in stats.items()}
+    return {"player": {"id": player_id, "name": player_id}, "team_id": team_id, "stats": [{"stats": group}]}
+
+
+def _parse(*players):
+    return parse_match(MATCH, list(players), LINEUPS, "La_liga", "2026")
+
+
+def test_parse_maps_team_position_and_stats():
+    starter, substitute = _parse(
+        _player("p_1", "t_1", minutes_played=90, goals=1, total_shots=3, expected_goals=0.4),
+        _player("p_2", "t_2", minutes_played=12, tackles=2),
+    )
+    assert (starter["team"], starter["position"], starter["goals"], starter["xg"]) == ("Athletic Club", "F", 1, 0.4)
+    assert (substitute["team"], substitute["position"]) == ("Alaves", "D")
+
+
+def test_omitted_attacking_stats_are_zero_but_omitted_saves_are_unknown():
+    row = _parse(_player("p_1", "t_1", minutes_played=90))[0]
+    assert (row["shots"], row["xg"], row["xa"]) == (0, 0, 0)
+    assert row["saves"] is None
+
+
+def test_players_without_minutes_are_skipped():
+    assert _parse(_player("p_1", "t_1", minutes_played=0), _player("p_2", "t_2")) == []
+
+
+@pytest.mark.parametrize(
+    "position_id, expected", [(11, "GK"), (35, "D"), (76, "M"), (83, "F"), (85, "M"), (105, "F"), (-1, None), (None, None)]
+)
+def test_starter_position(position_id, expected):
+    assert starter_position(position_id) == expected
