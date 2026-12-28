@@ -69,6 +69,9 @@ O paso a paso, ver `src/scraping/`, `src/etl/build_core.py` y `src/analytics/com
 los de su puesto esa temporada. Los pesos de cada estadística, el cálculo y las limitaciones
 están documentados en ese módulo.
 
+En delanteros y centrocampistas, el dashboard muestra también qué parte del ataque de su equipo
+(xG sin penaltis + xA) genera cada uno en los minutos que juega.
+
 ## Valoración Moneyball (retirada del dashboard)
 
 Necesita valores de mercado, y las condiciones de Transfermarkt prohíben el scraping y usar

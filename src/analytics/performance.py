@@ -21,6 +21,12 @@ ajustar apenas dependen de lo bueno que sea el equipo (correlación con su Elo d
 0,05 en defensas), y el ajuste habitual la subía hasta 0,43: premiaría a los equipos
 grandes.
 
+La nota tampoco descuenta la ventaja ofensiva de jugar en un equipo grande (issue #44):
+restar la mitad sacaba a Lamine Yamal y Raphinha de los 12 mejores delanteros y hacía la nota
+menos estable entre temporadas (de 0,57 a 0,46 en delanteros). En su lugar se guarda aparte
+attack_share, la parte del ataque de su equipo que genera cada jugador, que no depende del
+nivel del equipo pero favorece a la estrella de uno flojo.
+
 Limitaciones: jugar en un equipo grande facilita los datos ofensivos; las acciones
 defensivas miden actividad, no calidad de colocación. La nota de los porteros se calcula pero
 no se muestra: partiendo los partidos de cada uno en dos mitades, ninguna de sus
